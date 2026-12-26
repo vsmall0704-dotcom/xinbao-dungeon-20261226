@@ -1,5 +1,11 @@
 # Cindervow · The Hollow Crown
 
+[![make.fun bounty](https://make.fun/badge/best-dungeon-crawler-game-20261226-1200.svg)](https://make.fun/bounty/best-dungeon-crawler-game-20261226-1200)
+[![live rank](https://make.fun/badge/best-dungeon-crawler-game-20261226-1200/vsmall0704-dotcom/xinbao-dungeon-20261226/rank.svg)](https://make.fun/bounty/best-dungeon-crawler-game-20261226-1200)
+[![live reward](https://make.fun/badge/best-dungeon-crawler-game-20261226-1200/vsmall0704-dotcom/xinbao-dungeon-20261226/reward.svg)](https://make.fun/bounty/best-dungeon-crawler-game-20261226-1200)
+
+Entered in the make.fun bounty: https://make.fun/bounty/best-dungeon-crawler-game-20261226-1200
+
 A true-3D dungeon crawler that runs offline in a desktop browser from static
 files. A lone knight descends three procedurally generated floors — the Ember
 Catacombs, the Drowned Choir and the Throne of Ash — sealing chambers,
