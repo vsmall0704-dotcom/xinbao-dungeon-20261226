@@ -4,24 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
-<title>Cindervow · The Hollow Crown</title>
 <link rel="icon" href="data:,">
+<title>Sunderbell • The Knight of Last Light</title>
 <style>
-  *{margin:0;overflow:hidden;background:transparent}
-  body{background:#090913;color:#ffdd99;font:20px Georgia,serif}
-  canvas{position:fixed;inset:0;width:100%;height:100%;user-select:none}
-  #hud{cursor:crosshair} #message{position:fixed;top:44%;width:100%;text-align:center}
+  body { margin:0; background:#090d1a; color:#f6d597; font:20px Georgia,serif; overflow:hidden }
+  canvas { position:fixed; inset:0; width:100%; height:100%; user-select:none; }
+  #interface { cursor:crosshair }
+  #warning { position:fixed; inset:45% 0 auto; text-align:center }
 </style>
 </head>
 <body>
-<canvas id="world"></canvas>
-<canvas id="hud" aria-label="Cindervow dungeon crawler"></canvas>
-<div id="message"></div>
-<script src="src/forge.js"></script>
-<script src="src/vaults.js"></script>
-<script src="src/figures.js"></script>
-<script src="src/expedition.js"></script>
-<script src="src/regalia.js"></script>
-<script src="src/play.js"></script>
+<canvas id="sanctum"></canvas>
+<canvas id="interface" aria-label="Sunderbell dungeon crawler"></canvas>
+<div id="warning"></div>
+<script src="src/renderer.js"></script>
+<script src="src/belfry.js"></script>
+<script src="src/knight.js"></script>
+<script src="src/descent.js"></script>
+<script src="src/insignia.js"></script>
+<script src="src/game.js"></script>
 </body>
 </html>
