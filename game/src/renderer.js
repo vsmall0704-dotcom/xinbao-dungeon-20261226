@@ -105,17 +105,19 @@ void main(){
   if(mat==7||mat==8){
     float r=dot(coord,coord);
     float fade=max(0.,1.-r);
-    pixel=vec4(base,opacity*fade*fade*(mat==8?(.22/(r+.22))*(1.-fog):1.));
+    float a=opacity*fade*fade;
+    if(mat==8)pixel=vec4(base*min(1.,a*.22/(r+.22)*(1.-fog)),1.);
+    else pixel=vec4(base,a);
     return;
   }
-  if(mat==9){pixel=vec4(base,opacity*(1.-fog));return;}
+  if(mat==9){pixel=vec4(base*opacity*(1.-fog),1.);return;}
   if(mat==10){
     vec2 uv=point.xz*.116;
     vec2 v=texture(rock,uv+clock*.017).rg;
     float a=texture(rock,uv+v*.061-vec2(0.,clock*.032)).r;
     float cracks=smoothstep(.345,.603,a);
-    vec3 lava=mix(vec3(.28,.015,.04),vec3(1.38,.21,.013),cracks);
-    lava+=vec3(.55,.61,.065)*smoothstep(.56,.86,a);
+    vec3 lava=mix(vec3(.28,.015,.04),vec3(.91,.21,.013),cracks);
+    lava+=vec3(.09,.61,.065)*smoothstep(.56,.86,a);
     pixel=vec4(mix(lava,haze,fog),1.);return;
   }
   vec3 n=normalize(N),v=(eye-point)/dist;
@@ -395,5 +397,6 @@ function illuminate(x,z,sky,haze){
   for(const g of groups)if(!g.layer)g.draw()
   gl.depthMask(false);gl.enable(gl.BLEND)
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);softSpots.draw()
-  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);ribbons.draw();auras.draw()
+  // Scale emissive light by the remaining channel headroom at each pixel.
+  gl.blendFunc(gl.ONE_MINUS_DST_COLOR,gl.ONE);ribbons.draw();auras.draw()
 }

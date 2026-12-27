@@ -1,18 +1,30 @@
-// Node + Chrome, no test framework. Capture data stays on stdout.
+// Local-file QA. All gameplay actions use the browser's input domain.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join,resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { crawl } from './crawl.mjs'
 
-const task=process.argv[2]||'controls'
+const task=process.argv[2]||'run'
+const files=['01-ashen-cloister.jpg','02-sapphire-reliquary.jpg','03-last-cantor.jpg','04-throne-of-cinders.jpg']
+const limit=262144
+const captures=[]
+const destination=process.argv.find(arg=>arg.startsWith('--download='))?.slice(11)
+if(destination){
+  assert.equal(task,'shots')
+  assert(!existsSync(destination)||readdirSync(destination).length===0,'Choose an empty capture directory')
+}
 const chrome=spawn(process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',[
+  '--use-angle='+(process.env.ANGLE||'d3d11'),'--enable-gpu','--disable-gpu-compositing',
   '--headless=new','--remote-debugging-port=0','--no-first-run','--disable-extensions','--disable-background-networking',
-  '--no-default-browser-check','--window-size=1280,800','--user-data-dir='+join(tmpdir(),'SunderbellBrowserQA'),'about:blank'
+  '--no-default-browser-check','--window-size=1280,800','--user-data-dir='+join(tmpdir(),'SunderbellBrowserQA3'),'about:blank'
 ],{stdio:['ignore','ignore','pipe'],windowsHide:true})
-const exitTimer=setTimeout(()=>{chrome.kill();process.exit(1)},100000)
+const exitTimer=setTimeout(()=>{chrome.kill();process.exit(1)},240000)
 let browser,serial=0,errors=[],urls=[]
 const responses=new Map()
 function call(method,params={}){
@@ -41,28 +53,88 @@ async function connect(){
   browser.onmessage=event=>{
     const data=JSON.parse(event.data),{id,method,params:p}=data
     if(id){responses.get(id)(data);responses.delete(id)}
-    if(method==='Network.requestWillBeSent')urls.push(p.request.url)
+    if(method==='Network.requestWillBeSent'&&!p.request.url.startsWith('data:'))urls.push(p.request.url)
     if(method==='Runtime.exceptionThrown')errors.push(p.exceptionDetails.exception?.description)
     if(method==='Log.entryAdded'&&p.entry.level==='error')errors.push(p.entry.text)
+    if(method==='Runtime.consoleAPICalled'&&p.type==='error')errors.push(p.args.map(a=>a.value).join(' '))
   }
   for(const c of ['Page','Network','Log','Runtime'])await call(c+'.enable')
   await call('Network.setCacheDisabled',{cacheDisabled:true})
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false})
 }
 const status='({state,depth,kills,money,hp:player.hp,x:player.x,z:player.z,mp:player.mana,flasks:player.flasks,muted,audio:audioContext?.state,stats,err:gl.getError()})'
-async function navigate(query='?seed=6179'){
+async function navigate(query=''){
   const local=pathToFileURL(resolve('game/index.html')).href
-  await call('Page.navigate',{url:(task==='http'?'http://127.0.0.1:8786/game/':local)+query})
-  await sleep(875)
+  await call('Page.navigate',{url:local+query})
+  await sleep(690)
   if(errors.length)throw Error(errors.join('\n'))
   console.log('Page',query,await inspect(status))
+  assert.equal(await inspect('gl.isContextLost()'),false)
+  assert.equal(await inspect('state'),'title')
 }
 const key=(code,down)=>call('Input.dispatchKeyEvent',{type:down?'keyDown':'keyUp',code})
 async function tap(code){await key(code,true);await key(code,false)}
 const mouse=(x,y,down)=>call('Input.dispatchMouseEvent',{x,y,button:'left',clickCount:1,type:down?'mousePressed':'mouseReleased'})
 async function capture(){
-  const bytes=await call('Page.captureScreenshot',{format:'jpeg',quality:75,clip:{x:0,y:0,width:1280,height:800,scale:task==='motion'||task==='survey'?.5:1}})
+  const bytes=await call('Page.captureScreenshot',{format:'jpeg',quality:80,clip:{x:0,y:0,width:1280,height:800,scale:.5}})
   console.log('IMAGE '+bytes.data)
+}
+// Decode the actual JPEG and make a disposable 25% review copy in memory.
+// The canvas here is detached and never used as a source for a game capture.
+async function checkImage(filename,data){
+  const bytes=Buffer.from(data,'base64')
+  assert(bytes.length<=limit&&bytes[0]===255&&bytes[1]===216)
+  const {w,h,thumb,clipped}=await inspect(`(async()=>{
+    const image=new Image()
+    image.src='data:image/jpeg;base64,${data}'
+    await image.decode()
+    const w=image.naturalWidth,h=image.naturalHeight
+    const copy=document.createElement('canvas')
+    copy.width=w/4;copy.height=h/4
+    const ctx=copy.getContext('2d')
+    ctx.imageSmoothingQuality='high'
+    ctx.drawImage(image,0,0,copy.width,copy.height)
+    const pixels=ctx.getImageData(0,0,copy.width,copy.height).data
+    let clipped=0
+    for(let i=0;i<pixels.length;i+=4)if(Math.min(pixels[i],pixels[i+1],pixels[i+2])>=250)clipped++
+    return {w,h,thumb:copy.toDataURL('image/jpeg',.95).split(',')[1],clipped}
+  })()`)
+  assert.deepEqual([w,h],[1280,800])
+  assert(clipped<640)
+  console.log(filename,w,h,bytes.length,'bytes, near-white preview pixels',clipped,'SHA256',createHash('sha256').update(bytes).digest('hex'))
+  console.log('IMAGE '+thumb)
+}
+async function jpeg(index){
+  for(let quality=93;quality>=65;quality-=2){
+    const {data}=await call('Page.captureScreenshot',{format:'jpeg',quality,fromSurface:true})
+    if(Buffer.byteLength(data,'base64')>limit)continue
+    console.log('JPEG quality',quality)
+    await checkImage(files[index-1],data)
+    if(process.argv.includes('--full'))console.log('IMAGE '+data)
+    return data
+  }
+  throw Error('No JPEG under the byte limit')
+}
+// Optional native Chrome downloads. The game is already closed when these
+// begin. The original CDP JPEG is the only payload and is verified bytewise.
+async function downloadCaptures(){
+  assert.equal(captures.length,files.length)
+  await call('Page.navigate',{url:'about:blank'})
+  await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:resolve(destination)})
+  for(const [index,data] of captures.entries()){
+    const file=files[index],path=join(destination,file)
+    assert(!existsSync(path))
+    await inspect(`(()=>{
+      const link=document.createElement('a')
+      link.download='${file}'
+      link.href='data:image/jpeg;base64,${data}'
+      link.click()
+    })()`)
+    for(let n=0;n<100&&!existsSync(path);n++)await sleep(100)
+    assert(existsSync(path),'Chrome did not finish '+file)
+    assert(readFileSync(path,'base64')===data,'JPEG bytes changed for '+file)
+    console.log('Verified Chrome download',path)
+  }
 }
 async function controls(){
   assert.equal(await inspect('state'),'title')
@@ -97,58 +169,60 @@ async function controls(){
   const result=await inspect(status)
   console.log('Played',result)
   assert(result.x>1.1&&result.z<2&&result.mp<80&&result.err===0)
-  await inspect('for(let i=0;i<15000&&state==="play";i++)tick(1/90)')
+  for(let n=0;n<70&&await inspect('player.hp===player.max');n++)await sleep(120)
+  const before=await inspect(status)
+  assert(before.hp>0&&before.hp<120)
+  await tap('KeyF')
+  const healed=await inspect(status)
+  assert(healed.hp>before.hp&&healed.flasks===before.flasks-1)
+  console.log('Potion',before.hp,healed.hp,healed.flasks)
+  for(let n=0;n<140&&await inspect('state')==='play';n++)await sleep(200)
   console.log('Idle',await inspect(status))
   assert.equal(await inspect('state'),'defeat')
   if(task==='motion'){await sleep(104);await capture()}
   await tap('KeyR');assert.equal(await inspect('player.hp'),120)
   console.log('Retry',await inspect(status))
-  if(task==='run'){
-    const {crawl}=await import('./crawl.mjs')
-    const result=await inspect('('+crawl.toString()+')()')
-    console.log(result)
-    assert.equal(result.state,'victory')
-    await sleep(120);await capture()
-    await tap('Enter');assert.equal(await inspect('depth'),1)
-  }
+}
+async function milestone(index,info){
+  const scene=await inspect('({stats,err:gl.getError(),lost:gl.isContextLost(),h:project(player.x,0,player.z).y-project(player.x,2.76,player.z).y})')
+  assert(!scene.lost&&scene.err===0)
+  console.log('Milestone',index,info,scene)
+  if(task==='shots')captures.push(await jpeg(index))
+  if(task==='survey')await capture()
+}
+async function expedition(){
+  // Deliver deterministic frame timestamps only. Each frame runs the complete
+  // production animation callback, including simulation, camera, WebGL and HUD.
+  await call('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{
+    let queue=[],ticks=0
+    window.requestAnimationFrame=fn=>queue.push(fn)
+    window.nextFrame=n=>{
+      ticks+=n
+      for(const fn of queue.splice(0))fn(1000+ticks*1000/90+(ticks?.01:0))
+    }
+  })()`})
+  await navigate('?seed=6198')
+  await inspect('nextFrame(0)')
+  await tap('Enter')
+  const result=await crawl({inspect,call,key,tap,milestone,survey:task==='survey'})
+  console.log('Expedition',result)
+  assert.equal(result.state,'victory')
+  assert.deepEqual(result.milestones,[1,2,3,4])
+  await tap('Enter')
+  assert.deepEqual(await inspect('[state,depth,player.hp,kills,player.chests,player.hits,player.elapsed]'),['play',1,120,0,0,0,0])
 }
 try{
   await connect()
-  if(task==='shots'){
-    for(let n=1;n<=4;n++)await navigate('?shot='+n)
-  }else{
-    await navigate(task==='bounds'?'?shot=3':'?seed=6179')
-    if(task==='survey'){
-      for(let scene of ['here=dungeon.rooms[0];player.z=-7.7','here=null;player.z=-11;cameraLift=1',
-          'here=dungeon.rooms[1];player.z=-15','here=dungeon.rooms[0];player.z=6;cameraLift=0',
-          'here=dungeon.exit;player.x=here.x;player.z=here.z+3;cleared=3',
-          'enterFloor(3);here=dungeon.exit;player.x=here.x;player.z=here.z+.51']){
-        await inspect(scene+';state="photo";paint()')
-        await sleep(75);await capture()
-      }
-    }else if(task==='bounds'){
-      console.log(await inspect(`(()=>{
-        let near=[]
-        for(let g of groups)for(let i=0;i<g.count*stride;i+=stride){
-          const [x,y,z]=g.data.slice(i+9,i+12),p=project(x,y,z)
-          if(p.d<4&&y>1.7)near.push([groups.indexOf(g),x,y,z,p.d])
-        }
-        let large=[]
-        for(let g of groups)for(let i=0;i<g.count*stride;i+=stride){
-          if(g.data.slice(i,i+9).some(x=>Math.abs(x)>9))large.push([groups.indexOf(g),...g.data.slice(i,i+12)])
-        }
-        return {eye:[...cam.eye],p:[player.x,player.z],near:near.length,large:large.slice(0,10)}
-      })()`))
-      for(const part of ['cathedral()','monster(boss)','lanternKnight(player);magic();dangerZone(boss)','for(const item of loot)treasure(item)']){
-        await inspect('resetGeometry();'+part+';illuminate(player.x,player.z,theme.sky,theme.fog);ui.clearRect(0,0,W,H)')
-        await sleep(74);await capture()
-      }
-    }else await controls()
-  }
-  console.log('GPU',await inspect('gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL)'))
+  if(task==='verify'){
+    await import('./entry.mjs')
+    for(const file of files)await checkImage(file,readFileSync(resolve('screenshots',file),'base64'))
+  }else if(task!=='shots'&&task!=='survey'){await navigate();await controls()}
+  if(['run','shots','survey'].includes(task))await expedition()
+  if(task!=='verify')console.log('GPU',await inspect('gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL)'))
   console.log('Requests',[...new Set(urls)],'Errors',errors)
-  assert(!urls.some(s=>!/^(file:|data:|http:\/\/127\.0\.0\.1:8786\/game\/)/.test(s)))
+  assert(urls.every(s=>s.startsWith('file:')))
   assert.deepEqual(errors,[])
+  if(destination)await downloadCaptures()
 }finally{
   if(browser?.readyState===1)await call('Browser.close').catch(()=>{})
   else chrome.kill()

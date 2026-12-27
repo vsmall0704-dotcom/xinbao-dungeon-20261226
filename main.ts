@@ -3,10 +3,11 @@ import { resolve } from 'node:path'
 import { buildDossier } from './vendor/makefun-game.ts'
 
 const destination = resolve(process.env.MAKEFUN_OUTPUT_DIR || '/output')
+if (destination === resolve(import.meta.dirname)) throw new Error('Use a separate entry output directory')
 mkdirSync(destination, { recursive: true })
-for (const name of ['game', 'screenshots']) {
-  cpSync(resolve(import.meta.dirname, name), resolve(destination, name), { recursive: true })
-}
+cpSync(resolve(import.meta.dirname, 'game'), resolve(destination, 'game'), { recursive: true })
+cpSync(resolve(import.meta.dirname, 'screenshots'), resolve(destination, 'screenshots'), { recursive: true })
+
 const entry = buildDossier(destination, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },

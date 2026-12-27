@@ -91,10 +91,10 @@ function lightCut(p,q){
       return [sin(a)*r,1.21+.11*sin(a)*side-.54*u+.19*cos(a),cos(a)*r]
     }
     let r=3.09-.28*t
-    alpha=(1-t)*.97
-    sail(pt(t,r),pt(t2,r),pt(t2,r-.127),pt(t,r-.127),0xa0ffff,LIGHT)
-    alpha=(1-t)*.63
-    sail(pt(t,r-.13),pt(t2,r-.13),pt(t2,r-.82+.57*t2),pt(t,r-.82+.57*t),0x00adff,LIGHT)
+    alpha=sqrt(1-t)
+    sail(pt(t,r),pt(t2,r),pt(t2,r-.15),pt(t,r-.15),0xa0ffff,LIGHT)
+    alpha=sqrt(1-t)*.91
+    sail(pt(t,r-.15),pt(t2,r-.15),pt(t2,r-.92+.57*t2),pt(t,r-.92+.57*t),0x00baff,LIGHT)
     alpha=1
     if(j%3===0)glow(...pt(t,r-.19),.85,0x059fff,.56*(1-t))
     beam(...pt(t,r+.118),...pt(t2,r+.118),.023*(1-t),ice,LIT,cube)
@@ -374,7 +374,7 @@ function monster(e){
   let strike=e.wind>0?-sin(PI*e.wind/e.delay)*.366:e.swing>0?sin(PI*e.swing/.34):0
   grounding(e.x,e.z,scale*1.14,scale*.89,e.kind===1?.56:.94)
   joint(e.x,.014,e.z,e.a,0,0,scale)
-  hitTint=clamp(e.flash*6)
+  hitTint=clamp(e.flash*(boss?2.1:4.2))
   let walk=sin(e.step)*e.speed
   if(e.kind===0)vesperReaper(e,walk,strike)
   if(e.kind===1)evilEye(e,strike)
@@ -427,11 +427,42 @@ function coffer(open){
   gem(0,.722,.682,.074,.12,.043,ink,METAL)
 }
 const relicColors={coins:0xffb21d,flask:0xff0e3e,steel:0x24deff,ward:0xb33bff,chest:0xffb32c}
+function revealRelic(item){
+  const age=time-item.openedAt
+  if(age>1.9)return
+  const rise=1-(1-clamp(age/.37))**3,fade=clamp((1.9-age)/.45)
+  const y=1.03+rise*1.66+.09*sin(7*age),color=relicColors[item.relic]
+  for(let i=0;i<14;i++){
+    const a=i*TAU/14+age*.47,x=cos(a),z=sin(a),h=y+.71*sin(i*3.13+age*5)+.32
+    alpha=(.11+.06*cos(i*7))*fade
+    facet([x*.25-.18,.91,z*.22],[x*.25+.18,.91,z*.22],[x*1.56,h*1.31,z*.62],goldLeaf,LIGHT)
+    alpha=1
+    glint(x*.83,1.27+(age*1.34+i*.731)%2,z*.38,.75*fade)
+  }
+  glow(0,y,0,1.19,color,.78*fade)
+  joint(0,y,0,age*2.3,0,0,fade)
+  if(item.relic==='ward'){
+    gem(0,0,0,.41,.73,.36,amethyst)
+    gem(0,.03,.32,.119,.34,.094,0xffc1ff,LIT)
+    for(let i=0;i<4;i++){
+      joint(0,0,0,i*PI/2)
+      beam(0,-.74,0,.41,0,0,.052,goldLeaf,METAL,taper)
+      back()
+    }
+  }else{
+    joint(0,-.63,0,0,0,-.39,.72);sunBlade();back()
+  }
+  back()
+}
 function treasure(item){
   let kind=item.kind,c=relicColors[kind],t=time+item.phase
   grounding(item.x,item.z,.95,.72,.8)
   joint(item.x,.049,item.z,kind==='chest'?.37:0)
-  if(kind==='chest'){coffer(item.open);back();return}
+  if(kind==='chest'){
+    coffer(item.open)
+    if(item.open)revealRelic(item)
+    back();return
+  }
   if(kind==='coins'){
     for(let j=0;j<9;j++)stampedCoin(.42*cos(j*7),.035+.016*j,.31*sin(j*7),.26*sin(j))
     for(let j=0;j<5;j++)stampedCoin(-.081,.096+j*.068,0,.018*j)

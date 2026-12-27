@@ -24,11 +24,17 @@ function excavate(seed,level){
     if(a)link(a,r,i)
     return r
   }
-  dig(dig(null,0),0)
+  const entrance=dig(null,0)
+  dig(entrance,0)
+  if(level===1){
+    dig(entrance,1)
+    dig(entrance,3)
+  }
   while(rooms.length<6+level){
     const options=[]
     for(const a of rooms)for(let i=0;i<4;i++){
       const x=a.x+spacing*sides[i][0],z=a.z+spacing*sides[i][1]
+      if(level===1&&x===0&&z===spacing)continue
       if(abs(x)>2*spacing||z>spacing||z< -3*spacing||rooms.some(b=>b.x===x&&b.z===z))continue
       options.push([a,i])
     }
@@ -40,6 +46,11 @@ function excavate(seed,level){
   }
   let exit=rooms.reduce((a,b)=>a.steps>b.steps?a:b)
   exit.exit=true;exit.radius=9
+  // Flood from the destination once. Loops and shortcuts count as real doors.
+  const frontier=new Set([exit])
+  for(const r of frontier)for(const next of r.doors)if(next&&!frontier.has(next)){
+    next.towardsExit=r;frontier.add(next)
+  }
   return {rooms,halls,exit}
 }
 function furnaceGrate(x,z,side){
@@ -96,6 +107,37 @@ function chimeSeal(r,awake){
       box(0,.024,r-.27,.037,.015,.175,metal,METAL)
       box(.054,.024,r-.24,.091,.015,.023,metal,METAL)
       if(j%2===0)facet([-.17,.016,r-.5],[.17,.016,r-.5],[0,.016,r-.8],brass,METAL)
+    }
+    back()
+  }
+}
+// The nave's runners and the reliquary's inlaid paths end at actual open arches.
+function wayfinding(room){
+  const w=room.radius
+  if(depth===1){
+    box(0,.012,0,3.1,.014,3.1,theme.dye,SILK)
+  }else if(depth===2){
+    joint(0,.018,0,PI/4)
+    for(let j=0;j<4;j++){
+      joint(0,0,0,j*PI/2)
+      for(const r of [2.87,3.05,3.22])box(0,0,r,2*r,.023,.055,r===3.05?theme.jewel:brass,METAL)
+      back()
+    }
+    back()
+  }
+  for(let i=0;i<4;i++){
+    const target=room.doors[i]
+    if(!target)continue
+    joint(0,0,0,-i*PI/2)
+    const far=depth===1?1.54:4.3,len=w-far
+    if(depth===1)box(0,.012,-w+len/2,3.1,.014,len,theme.dye,SILK)
+    for(const s of [-1,1]){
+      for(const x of [1.33,1.49])box(x*s,.024,-w+len/2,.04,.01,len,brass,METAL)
+      for(let j=0;j<2;j++){
+        const z=-w+1.19+j*.51
+        const c=target.cleared?0x55e0c3:target.exit?goldLeaf:ice
+        sail([0,.044,z],[s*.69,.044,z+.44],[s*.69,.044,z+.61],[0,.044,z+.21],c,LIT)
+      }
     }
     back()
   }
@@ -181,8 +223,8 @@ function torch(x,y,z,size,t,fire,lit){
   }
   const core=fire===0x0ddfff?0xcffeff:0xffea76
   gem(.062*sin(t*8),2.14,0,.287,.83*beat,.287,core,LIT)
-  glow(0,2.21,0,2.18*size,fire,.98,2.27*size,.67*size)
-  glow(0,2.21,0,.674*size,core,1.46,1.23*size,.7*size)
+  glow(0,2.21,0,2.18*size,fire,.9,2.27*size,.67*size)
+  glow(0,2.21,0,.674*size,core,.68,1.23*size,.7*size)
   if(lit)candle(0,2.28,.33,fire,5.92*size,4.72*size*beat)
   back()
 }
@@ -248,6 +290,7 @@ function carveWall(w,door,rand,t,full){
     }
     alpha=1
     glow(0,1.17,-.42,3.24,depth===3?0xe63a0b:0x2389ef,.35,4.13)
+    if(!full)candle(0,1.86,-.69,depth===3?ember:0x28caff,5,3.84)
   }
   for(const s of [-1,1]){
     const x=s*(w+2.3)/2
@@ -331,7 +374,9 @@ function cathedral(){
     const rand=stream(r.seed)
     joint(r.x,0,r.z)
     paving(w,rand,depth===3&&!r.exit)
-    chimeSeal(r.exit?4.62:3.76,r.cleared)
+    if(r.exit||depth===3)chimeSeal(r.exit?4.62:3.76,r.cleared)
+    else if(depth===1)chimeSeal(1.32,r.cleared)
+    wayfinding(r)
     scatteredRelics(w,rand)
     for(let i=0;i<4;i++){
       const vx=sides[i][0],vz=sides[i][1],dist=w-dx*vx-dz*vz

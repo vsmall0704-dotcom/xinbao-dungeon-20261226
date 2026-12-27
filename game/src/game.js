@@ -23,6 +23,10 @@ const cues={
   coin:[920,1812,.167,'sine',.34],cast:[617,104,.34,'triangle',.22],
   rush:[211,1462,.19,'triangle',.13],growl:[91,36,.88,'sawtooth',.146],
   flask:[354,895,.374,'sine',.31],wound:[165,47,.21,'square',.16],
+  perfect:[728,2294,.42,'sine',.34],chest:[109,523,.36,'triangle',.47],
+  pickup:[535,812,.136,'sine',.22],equip:[1628,704,.63,'triangle',.34],
+  fortify:[134,426,.52,'triangle',.34],descend:[936,53,.84,'sine',.31],
+  slam:[124,24,.61,'sawtooth',.15],charge:[245,64,.29,'square',.09],
   fall:[295,29,1.46,'sawtooth',.15]
 }
 function sound(key){
@@ -34,6 +38,8 @@ function sound(key){
   }else{
     partial(...cues[key])
     if(key==='clash'||key==='hew')partial(164,44,.24,'triangle',.42)
+    if(key==='chest')partial(1760,847,.22,'square',.067,.1)
+    if(key==='perfect'||key==='equip')partial(2735,1782,.59,'sine',.11,.064)
   }
 }
 function release(){
@@ -47,12 +53,11 @@ function pause(){
 function proceed(){
   awaken();release()
   if(state==='victory'||state==='defeat')restart()
-  if(state!=='paused')sound('bell')
+  if(state!=='paused'){accumulator=0;sound('bell')}
   state='play'
 }
 window.addEventListener('blur',()=>{if(state==='play')pause()})
 window.addEventListener('keydown',event=>{
-  if(shot)return
   const code=event.code
   if(code==='Space'||code==='Enter')event.preventDefault()
   if(event.repeat)return
@@ -80,7 +85,6 @@ function aim(e){
 }
 window.addEventListener('pointermove',aim)
 window.addEventListener('pointerdown',e=>{
-  if(shot)return
   aim(e)
   if(state!=='play'){if(!e.button)proceed();return}
   if(e.button===0){mouse.down=true;player.buffer=.189}
@@ -89,7 +93,7 @@ window.addEventListener('pointerdown',e=>{
 window.addEventListener('pointerup',e=>{if(e.button===0)mouse.down=false})
 window.addEventListener('pointercancel',release)
 window.addEventListener('contextmenu',e=>e.preventDefault())
-window.addEventListener('wheel',e=>{if(state==='play')zoom=clamp(zoom+Math.sign(e.deltaY)*.71,-1.2,4.1)})
+window.addEventListener('wheel',e=>{if(state==='play')zoom=clamp(zoom+Math.sign(e.deltaY)*.8,-4,4)})
 function paint(){
   renderDungeon();renderInterface()
 }
@@ -114,4 +118,4 @@ function run(ms){
 }
 window.addEventListener('resize',fit)
 restart();fit()
-if(!shot)requestAnimationFrame(run)
+requestAnimationFrame(run)
